@@ -17,7 +17,7 @@ A lightweight Go-based CLI tool for managing an **internal Public Key Infrastruc
 ## Installation
 ```bash
 # Clone repository
-git clone https://github.com/developaaah/myCa.git
+git clone https://github.com/developaaah/myCA.git
 cd myCa
 
 # Download dependencies
