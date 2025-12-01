@@ -1,0 +1,77 @@
+image: golang:1.25
+
+stages:
+  - test
+  - release
+
+variables:
+  CGO_ENABLED: 0
+  GOMODCACHE: /go/pkg/mod
+  COCACHE: /go/build-cache
+
+cache:
+  key: "${CI_PROJECT_NAME}-${CI_COMMIT_REF_SLUG}"
+  paths:
+    - ${GOMODCACHE}
+    - ${GOCACHE}
+
+test:
+  stage: test
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - go mod download
+    - make local
+
+release:
+  stage: release
+  rules:
+    - if: '$CI_COMMIT_TAG'
+  image: debian:stable-slim
+  variables:
+    CGO_ENABLED: "0"
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends curl ca-certificates zip golang-go make
+    - go version
+    - go mod download
+  script:
+    - make all
+    - ls -R bin
+
+    - ZIP_NAME="myCA_all_${CI_COMMIT_TAG}.zip"
+    - (cd bin && zip "${ZIP_NAME}" *)
+
+    - ALL_URL="${CI_SERVER_URL}/${CI_PROJECT_PATH}/-/jobs/${CI_JOB_ID}/artifacts/download"
+    - BASE_FILE_URL="${CI_SERVER_URL}/${CI_PROJECT_PATH}/-/jobs/${CI_JOB_ID}/artifacts/file/bin"
+
+    - echo "Creating release for tag ${CI_COMMIT_TAG}..."
+    - |
+      curl --fail --show-error --request POST \
+        --header "PRIVATE-TOKEN: ${GITLAB_TOKEN}" \
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases" \
+        --data "name=${CI_COMMIT_TAG}" \
+        --data "tag_name=${CI_COMMIT_TAG}" \
+        --data "description=Release ${CI_COMMIT_TAG}" \
+        --data-urlencode "assets[links][][name]=myCA_all_${CI_COMMIT_TAG}.zip" \
+        --data-urlencode "assets[links][][url]=${BASE_FILE_URL}/${ZIP_NAME}" \
+        --data-urlencode "assets[links][][name]=myCA_linux-amd64" \
+        --data-urlencode "assets[links][][url]=${BASE_FILE_URL}/myCA_linux-amd64" \
+        --data-urlencode "assets[links][][name]=myCA_linux-arm64" \
+        --data-urlencode "assets[links][][url]=${BASE_FILE_URL}/myCA_linux-arm64" \
+        --data-urlencode "assets[links][][name]=myCA_linux-386" \
+        --data-urlencode "assets[links][][url]=${BASE_FILE_URL}/myCA_linux-386" \
+        --data-urlencode "assets[links][][name]=myCA_darwin-amd64" \
+        --data-urlencode "assets[links][][url]=${BASE_FILE_URL}/myCA_darwin-amd64" \
+        --data-urlencode "assets[links][][name]=myCA_darwin-arm64" \
+        --data-urlencode "assets[links][][url]=${BASE_FILE_URL}/myCA_darwin-arm64" \
+        --data-urlencode "assets[links][][name]=myCA_windows-amd64.exe" \
+        --data-urlencode "assets[links][][url]=${BASE_FILE_URL}/myCA_windows-amd64.exe" \
+        --data-urlencode "assets[links][][name]=myCA_windows-arm64.exe" \
+        --data-urlencode "assets[links][][url]=${BASE_FILE_URL}/myCA_windows-arm64.exe" \
+        --data-urlencode "assets[links][][name]=myCA_windows-386.exe" \
+        --data-urlencode "assets[links][][url]=${BASE_FILE_URL}/myCA_windows-386.exe"
+  artifacts:
+    paths:
+      - bin/
+    expire_in: 1 year
